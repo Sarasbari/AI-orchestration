@@ -1,0 +1,25 @@
+{
+  "name": "ai-orchestration",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "api",
+    "worker",
+    "frontend"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=api",
+    "dev:worker": "npm run dev --workspace=worker",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run typecheck --workspaces --if-present",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "db:migrate": "npm run db:migrate --workspace=api"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
