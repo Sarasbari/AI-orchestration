@@ -1,0 +1,34 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: ai-orch-worker-queue
+spec:
+  scaleTargetRef:
+    name: ai-orch-worker
+  minReplicaCount: 1
+  maxReplicaCount: 10
+  cooldownPeriod: 180
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 180
+  triggers:
+    - type: redis
+      metadata:
+        address: redis-svc:6379
+        listName: bull:dag-node-execution:wait
+        listLength: "5"
+      authenticationRef:
+        name: ai-orch-redis-auth
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: ai-orch-redis-auth
+spec:
+  secretTargetRef:
+    - parameter: password
+      name: ai-orch-secrets
+      key: REDIS_PASSWORD

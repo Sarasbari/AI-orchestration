@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai-orch-redis-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: ai-orchestration
+      component: redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ai-orchestration
+      ports:
+        - protocol: TCP
+          port: 6379

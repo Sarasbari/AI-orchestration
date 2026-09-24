@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-orch-worker
+  labels:
+    app: ai-orchestration
+    component: worker
+spec:
+  # The worker consumes from BullMQ (Redis), so we can scale this horizontally
+  # as needed to increase job throughput.
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ai-orchestration
+      component: worker
+  template:
+    metadata:
+      labels:
+        app: ai-orchestration
+        component: worker
+    spec:
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: worker
+          image: my-registry/ai-orch-worker:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3001
+              name: health
+          envFrom:
+            - configMapRef:
+                name: ai-orch-config
+            - secretRef:
+                name: ai-orch-secrets
+          env:
+            - name: API_URL
+              value: http://api-svc:3000/api
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: health
+            initialDelaySeconds: 15
+            periodSeconds: 30
