@@ -1,5 +1,7 @@
 import { Pool, QueryResult, QueryResultRow } from 'pg';
 import { logger } from '../utils/logger';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 // ==========================================
 // Connection Pool
@@ -83,6 +85,14 @@ export async function initDatabase(): Promise<void> {
   try {
     const result = await query('SELECT NOW() as now');
     logger.info(`Database connected at ${result.rows[0].now}`);
+    // Docker initializes schema.sql only for a brand-new volume. Replaying this
+    // idempotent schema keeps existing local volumes compatible with additive
+    // releases such as workflow versions, tools, and execution events.
+    const schemaPath = path.resolve(__dirname, 'schema.sql');
+    if (existsSync(schemaPath)) {
+      await pool.query(readFileSync(schemaPath, 'utf8'));
+      logger.info('Database schema upgrades applied');
+    }
   } catch (err) {
     logger.error('Database connection failed', err);
     throw err;
