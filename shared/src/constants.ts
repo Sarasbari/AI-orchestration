@@ -4,6 +4,8 @@
 
 export enum NodeType {
   LLM_TASK = 'llm_task',
+  AGENT_TASK = 'agent_task',
+  HTTP_TOOL = 'http_tool',
   APPROVAL = 'approval',
   CONDITIONAL = 'conditional',
 }
@@ -17,6 +19,7 @@ export enum RunStatus {
   RUNNING = 'running',
   SUCCESS = 'success',
   FAILED = 'failed',
+  CANCELLED = 'cancelled',
 }
 
 export enum NodeStatus {
@@ -26,6 +29,7 @@ export enum NodeStatus {
   FAILED = 'failed',
   SKIPPED = 'skipped',
   AWAITING_APPROVAL = 'awaiting_approval',
+  CANCELLED = 'cancelled',
 }
 
 // ==========================================
