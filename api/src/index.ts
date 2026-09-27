@@ -13,6 +13,8 @@ import { errorHandler } from './middleware/error.middleware';
 import { authRouter } from './routes/auth.routes';
 import { workflowRouter } from './routes/workflow.routes';
 import { runRouter } from './routes/run.routes';
+import { toolRouter } from './routes/tool.routes';
+import { webhookManagementRouter, publicWebhookRouter } from './routes/webhook.routes';
 import { initSocketServer } from './socket/socket.service';
 import { initDatabase, query } from './models/db';
 import { closeDatabasePool } from './models/db';
@@ -88,6 +90,9 @@ app.get('/api/ready', async (_req, res) => {
 app.use('/api/auth', authRouter);
 app.use('/api/workflows', workflowRouter);
 app.use('/api', runRouter);
+app.use('/api', toolRouter);
+app.use('/api', webhookManagementRouter);
+app.use('/api', publicWebhookRouter);
 
 // ==========================================
 // Error Handler (must be last)
@@ -102,7 +107,7 @@ const PORT = parseInt(process.env.PORT || '3000', 10);
 async function start() {
   try {
     if (process.env.NODE_ENV === 'production') {
-      const required = ['DATABASE_URL', 'REDIS_URL', 'JWT_SECRET', 'JWT_REFRESH_SECRET', 'INTERNAL_API_SECRET', 'FRONTEND_URL'];
+      const required = ['DATABASE_URL', 'REDIS_URL', 'JWT_SECRET', 'JWT_REFRESH_SECRET', 'INTERNAL_API_SECRET', 'ENCRYPTION_KEY', 'FRONTEND_URL'];
       const missing = required.filter(name => !process.env[name]);
       if (missing.length) throw new Error(`Missing required production environment variables: ${missing.join(', ')}`);
     }
