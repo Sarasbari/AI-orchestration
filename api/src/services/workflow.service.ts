@@ -1,7 +1,8 @@
-import { query, queryOne, queryMany } from '../models/db';
+import { query, queryOne, queryMany, withTransaction } from '../models/db';
 import { createApiError } from '../middleware/error.middleware';
-import type { Workflow, WorkflowDefinition, CreateWorkflowRequest, UpdateWorkflowRequest } from '@ai-orchestration/shared';
+import type { Workflow, WorkflowDefinition, CreateWorkflowRequest, UpdateWorkflowRequest, WorkflowVersion } from '@ai-orchestration/shared';
 import { logger } from '../utils/logger';
+import { validateOwnedTools } from './tool.service';
 
 // ==========================================
 // DAG Validation
@@ -78,6 +79,7 @@ export async function createWorkflow(
   data: CreateWorkflowRequest,
 ): Promise<Workflow> {
   validateDag(data.definition);
+  await validateOwnedTools(userId, data.definition);
 
   const workflow = await queryOne<Workflow>(
     `INSERT INTO workflows (name, description, definition, user_id)
@@ -90,7 +92,12 @@ export async function createWorkflow(
     throw createApiError('Failed to create workflow', 500);
   }
 
-  logger.info(`Workflow created: ${workflow.id} by user: ${userId}`);
+  await query(
+    `INSERT INTO workflow_versions (workflow_id,version,definition,published_at)
+     VALUES ($1,1,$2,NOW())`,
+    [workflow.id, workflow.definition],
+  );
+  logger.info(`Workflow created and published as version 1: ${workflow.id} by user: ${userId}`);
   return workflow;
 }
 
@@ -130,6 +137,7 @@ export async function updateWorkflow(
 
   if (data.definition) {
     validateDag(data.definition);
+    await validateOwnedTools(userId, data.definition);
   }
 
   const updates: string[] = [];
@@ -170,6 +178,55 @@ export async function updateWorkflow(
 
   logger.info(`Workflow updated: ${workflow.id}`);
   return workflow;
+}
+
+export async function listWorkflowVersions(userId: string, workflowId: string): Promise<WorkflowVersion[]> {
+  await getWorkflow(userId, workflowId);
+  return queryMany<WorkflowVersion>(
+    `SELECT v.* FROM workflow_versions v WHERE v.workflow_id=$1 ORDER BY v.version DESC`,
+    [workflowId],
+  );
+}
+
+/** Publish a frozen copy of the current draft. A run only ever uses this copy. */
+export async function publishWorkflow(userId: string, workflowId: string): Promise<WorkflowVersion> {
+  return withTransaction(async client => {
+    const workflow = await client.query<Workflow>(
+      `SELECT * FROM workflows WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR UPDATE`,
+      [workflowId, userId],
+    );
+    if (!workflow.rows[0]) throw createApiError('Workflow not found', 404);
+    const latest = await client.query<{ version: number }>(
+      `SELECT version FROM workflow_versions WHERE workflow_id=$1 ORDER BY version DESC LIMIT 1 FOR UPDATE`,
+      [workflowId],
+    );
+    await client.query(`UPDATE workflow_versions SET published_at=NULL WHERE workflow_id=$1`, [workflowId]);
+    const published = await client.query<WorkflowVersion>(
+      `INSERT INTO workflow_versions (workflow_id,version,definition,published_at)
+       VALUES ($1,$2,$3,NOW()) RETURNING *`,
+      [workflowId, (latest.rows[0]?.version || 0) + 1, workflow.rows[0].definition],
+    );
+    logger.info(`Workflow published: ${workflowId} version ${published.rows[0].version}`);
+    return published.rows[0];
+  });
+}
+
+/** Supports pre-versioning saved workflows without rewriting their draft. */
+export async function getPublishedWorkflowVersion(userId: string, workflowId: string): Promise<WorkflowVersion> {
+  const workflow = await getWorkflow(userId, workflowId);
+  let version = await queryOne<WorkflowVersion>(
+    `SELECT * FROM workflow_versions WHERE workflow_id=$1 AND published_at IS NOT NULL ORDER BY version DESC LIMIT 1`,
+    [workflowId],
+  );
+  if (!version) {
+    await query(`INSERT INTO workflow_versions (workflow_id,version,definition,published_at)
+                 VALUES ($1,1,$2,NOW()) ON CONFLICT (workflow_id,version) DO NOTHING`, [workflowId, workflow.definition]);
+    version = await queryOne<WorkflowVersion>(
+      `SELECT * FROM workflow_versions WHERE workflow_id=$1 ORDER BY version DESC LIMIT 1`, [workflowId],
+    );
+  }
+  if (!version) throw createApiError('Unable to resolve workflow version', 500);
+  return version;
 }
 
 export async function deleteWorkflow(userId: string, workflowId: string): Promise<void> {

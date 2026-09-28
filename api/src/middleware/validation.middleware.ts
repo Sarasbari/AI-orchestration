@@ -71,6 +71,18 @@ const llmConfigSchema = z.object({
   maxTokens: z.number().int().positive().max(32_768).optional(),
 }).strict();
 
+const agentConfigSchema = llmConfigSchema.extend({
+  systemPrompt: z.string().min(1).max(100_000),
+  toolIds: z.array(z.string().uuid()).max(20).optional(),
+  maxSteps: z.number().int().min(1).max(10).optional(),
+  responseFormat: z.enum(['text', 'json']).optional(),
+}).strict();
+
+const httpToolConfigSchema = z.object({
+  toolId: z.string().uuid(),
+  inputTemplate: z.string().max(100_000).optional(),
+}).strict();
+
 const approvalConfigSchema = z.object({
   message: z.string().min(1).max(10_000),
   instructions: z.string().max(10_000).optional(),
@@ -81,6 +93,8 @@ const conditionalConfigSchema = z.object({ description: z.string().max(10_000).o
 
 const nodeSchema = z.discriminatedUnion('type', [
   baseNodeSchema.extend({ type: z.literal('llm_task'), config: llmConfigSchema }),
+  baseNodeSchema.extend({ type: z.literal('agent_task'), config: agentConfigSchema }),
+  baseNodeSchema.extend({ type: z.literal('http_tool'), config: httpToolConfigSchema }),
   baseNodeSchema.extend({ type: z.literal('approval'), config: approvalConfigSchema }),
   baseNodeSchema.extend({ type: z.literal('conditional'), config: conditionalConfigSchema }),
 ]);
@@ -116,5 +130,14 @@ export const updateWorkflowSchema = z.object({
 });
 
 export const startRunSchema = z.record(z.unknown()).default({});
+export const credentialSchema = z.object({ name: z.string().min(1).max(128), value: z.string().min(1).max(20_000) }).strict();
+export const apiToolSchema = z.object({
+  name: z.string().min(1).max(128),
+  description: z.string().min(1).max(2_000),
+  url: z.string().url().max(2_000),
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  inputSchema: z.record(z.unknown()).default({}),
+  credentialId: z.string().uuid().nullable().optional(),
+}).strict();
 export const workerCompleteSchema = z.object({ workflowId: z.string().uuid(), output: z.unknown(), attemptsMade: z.number().int().min(0).max(100).optional() }).strict();
 export const workerFailSchema = z.object({ error: z.string().min(1).max(10_000), attemptsMade: z.number().int().min(0).max(100).optional() }).strict();

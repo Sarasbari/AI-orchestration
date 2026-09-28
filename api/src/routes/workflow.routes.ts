@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authenticateToken } from '../middleware/auth.middleware';
 import { validateBody, createWorkflowSchema, updateWorkflowSchema } from '../middleware/validation.middleware';
-import { createWorkflow, listWorkflows, getWorkflow, updateWorkflow, deleteWorkflow } from '../services/workflow.service';
+import { createWorkflow, listWorkflows, getWorkflow, updateWorkflow, deleteWorkflow, listWorkflowVersions, publishWorkflow } from '../services/workflow.service';
 
 export const workflowRouter = Router();
 
@@ -39,6 +39,14 @@ workflowRouter.get(
     }
   },
 );
+
+workflowRouter.get('/:id/versions', async (req, res, next) => {
+  try { res.json(await listWorkflowVersions(req.user!.userId, req.params.id as string)); } catch (err) { next(err); }
+});
+
+workflowRouter.post('/:id/publish', async (req, res, next) => {
+  try { res.status(201).json(await publishWorkflow(req.user!.userId, req.params.id as string)); } catch (err) { next(err); }
+});
 
 // ==========================================
 // GET /api/workflows/:id
