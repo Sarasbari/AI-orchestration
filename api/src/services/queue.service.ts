@@ -47,21 +47,22 @@ export function installQueueFailureHandler(onFinalFailure: (runId: string, nodeI
 // Dispatchers
 // ==========================================
 
-export async function addLlmTask(
+export async function addNodeTask(
   runId: string,
   workflowId: string,
   nodeId: string,
+  nodeType: NodeType,
   payload: any,
 ): Promise<void> {
   const jobId = createExecutionJobId(runId, nodeId);
   
   await executionQueue.add(
-    'process-llm',
+    'process-node',
     {
       dagRunId: runId,
       workflowId,
       nodeId,
-      nodeType: NodeType.LLM_TASK,
+      nodeType,
       ...payload
     },
     {
@@ -76,5 +77,10 @@ export async function addLlmTask(
     }
   );
   
-  logger.info(`Added LLM task to queue for run ${runId}, node ${nodeId}`);
+  logger.info(`Added ${nodeType} task to queue for run ${runId}, node ${nodeId}`);
+}
+
+/** Compatibility name for existing consumers and tests. */
+export async function addLlmTask(runId: string, workflowId: string, nodeId: string, payload: any): Promise<void> {
+  return addNodeTask(runId, workflowId, nodeId, NodeType.LLM_TASK, payload);
 }

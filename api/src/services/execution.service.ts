@@ -1,21 +1,33 @@
 import type { PoolClient } from 'pg';
 import { query, queryOne, queryMany, withTransaction } from '../models/db';
 import { createApiError } from '../middleware/error.middleware';
-import { getWorkflow } from './workflow.service';
-import { addLlmTask } from './queue.service';
-import { DagRun, NodeRun, NodeStatus, NodeType, RunDetailResponse, RunStatus, Workflow, WorkflowDefinition } from '@ai-orchestration/shared';
+import { getWorkflow, getPublishedWorkflowVersion } from './workflow.service';
+import { addNodeTask } from './queue.service';
+import { DagRun, NodeRun, NodeStatus, NodeType, RunDetailResponse, RunStatus, Workflow, WorkflowDefinition, WorkflowVersion, RunSummary } from '@ai-orchestration/shared';
 import { emitNodeOutputReady, emitNodeStatusChanged, emitRunStatusChanged } from '../socket/socket.service';
 import { logger } from '../utils/logger';
 
 type ExecutionContext = Record<string, unknown>;
 
+async function recordEvent(runId: string, eventType: string, nodeId: string | null = null, data: Record<string, unknown> = {}): Promise<void> {
+  await query(`INSERT INTO execution_events (dag_run_id,node_id,event_type,data) VALUES ($1,$2,$3,$4)`, [runId, nodeId, eventType, data]);
+}
+
 // Keep the enum cast on every use of $3. PostgreSQL otherwise attempts to
 // infer it as both node_status (the assignment) and text (the CASE check).
 // That made every new run fail before its first job was queued.
+// Lock only the dag_runs row (OF r) — PostgreSQL cannot lock a NULL row from
+// the LEFT JOIN workflow_versions side, which caused scheduler crashes for
+// published runs.
+export const DISPATCH_READY_SQL = `SELECT COALESCE(v.definition,w.definition) AS definition,r.context,r.workflow_id
+       FROM dag_runs r JOIN workflows w ON w.id=r.workflow_id
+       LEFT JOIN workflow_versions v ON v.id=r.workflow_version_id
+       WHERE r.id=$1 FOR UPDATE OF r`;
+
 export const NODE_STATUS_UPDATE_SQL = `UPDATE node_runs SET status=$3::node_status, error=COALESCE($4,error), output=COALESCE($5,output),
        started_at=CASE WHEN $3::node_status='running' THEN COALESCE(started_at, NOW()) ELSE started_at END,
        finished_at=CASE WHEN $3::node_status IN ('success'::node_status,'failed'::node_status,'skipped'::node_status) THEN NOW() ELSE finished_at END
-     WHERE dag_run_id=$1 AND node_id=$2 AND status NOT IN ('success'::node_status,'failed'::node_status,'skipped'::node_status) RETURNING *`;
+     WHERE dag_run_id=$1 AND node_id=$2 AND status NOT IN ('success'::node_status,'failed'::node_status,'skipped'::node_status,'cancelled'::node_status) RETURNING *`;
 
 function matches(condition: any, context: ExecutionContext): boolean {
   const path = String(condition.field);
@@ -54,7 +66,7 @@ async function finishIfDone(runId: string) {
 async function dispatchReady(runId: string): Promise<void> {
   const ready = await withTransaction(async client => {
     const loaded = await client.query<{ definition: WorkflowDefinition; context: ExecutionContext; workflow_id: string }>(
-      `SELECT w.definition,r.context,r.workflow_id FROM dag_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.id=$1 FOR UPDATE`, [runId]);
+      DISPATCH_READY_SQL, [runId]);
     const run = loaded.rows[0]; if (!run) return { jobs: [] as any[], skipped: false };
     const states = await client.query<NodeRun>('SELECT * FROM node_runs WHERE dag_run_id=$1 FOR UPDATE', [runId]);
     const byId = new Map(states.rows.map(item => [item.node_id, item])); const result: any[] = []; let skipped = false;
@@ -65,7 +77,7 @@ async function dispatchReady(runId: string): Promise<void> {
       if (incoming.length && !applicable.length) { await updateNode(client, runId, node.id, NodeStatus.SKIPPED, undefined, { skipped: true }); skipped = true; continue; }
       if (applicable.every(edge => [NodeStatus.SUCCESS, NodeStatus.SKIPPED].includes(byId.get(edge.source)?.status as NodeStatus))) {
         if (await updateNode(client, runId, node.id, NodeStatus.RUNNING)) {
-          if (node.type === NodeType.LLM_TASK) {
+          if ([NodeType.LLM_TASK, NodeType.AGENT_TASK, NodeType.HTTP_TOOL].includes(node.type)) {
             await client.query(
               `INSERT INTO execution_jobs (dag_run_id,node_id,workflow_id,payload) VALUES ($1,$2,$3,$4)
                ON CONFLICT (dag_run_id,node_id) DO NOTHING`,
@@ -80,7 +92,7 @@ async function dispatchReady(runId: string): Promise<void> {
   });
   for (const node of ready.jobs) {
     try {
-      if (node.type === NodeType.LLM_TASK) await flushExecutionJobs(runId);
+      if ([NodeType.LLM_TASK, NodeType.AGENT_TASK, NodeType.HTTP_TOOL].includes(node.type)) await flushExecutionJobs(runId);
       else if (node.type === NodeType.APPROVAL) await withTransaction(client => updateNode(client, runId, node.id, NodeStatus.AWAITING_APPROVAL));
       else await onNodeComplete(runId, node.workflowId, node.id, { evaluated: true });
     } catch (error: any) {
@@ -94,27 +106,53 @@ async function dispatchReady(runId: string): Promise<void> {
 }
 
 export async function flushExecutionJobs(runId?: string): Promise<void> {
-  const pending = await queryMany<{ dag_run_id: string; node_id: string; workflow_id: string; payload: { config: unknown; context: ExecutionContext } }>(
-    `SELECT j.dag_run_id,j.node_id,j.workflow_id,j.payload FROM execution_jobs j
+  const pending = await queryMany<{ dag_run_id: string; node_id: string; workflow_id: string; node_type: NodeType; payload: { config: unknown; context: ExecutionContext } }>(
+    `SELECT j.dag_run_id,j.node_id,j.workflow_id,n.node_type,j.payload FROM execution_jobs j
      JOIN node_runs n ON n.dag_run_id=j.dag_run_id AND n.node_id=j.node_id
      WHERE j.delivered_at IS NULL AND n.status='running' ${runId ? 'AND j.dag_run_id=$1' : ''}
      ORDER BY j.created_at`, runId ? [runId] : [],
   );
   for (const job of pending) {
-    await addLlmTask(job.dag_run_id, job.workflow_id, job.node_id, job.payload);
+    await addNodeTask(job.dag_run_id, job.workflow_id, job.node_id, job.node_type, job.payload);
     await query('UPDATE execution_jobs SET delivered_at=NOW() WHERE dag_run_id=$1 AND node_id=$2 AND delivered_at IS NULL', [job.dag_run_id, job.node_id]);
   }
 }
 
-export async function startRun(userId: string, workflowId: string, input: unknown): Promise<DagRun> {
-  const workflow = await getWorkflow(userId, workflowId);
-  if (!workflow.definition.nodes.length) throw createApiError('Workflow must contain at least one node', 400);
+async function createVersionedRun(workflowId: string, version: WorkflowVersion, input: unknown, trigger: 'manual' | 'webhook', metadata: Record<string, unknown> = {}): Promise<DagRun> {
+  if (!version.definition.nodes.length) throw createApiError('Workflow must contain at least one node', 400);
   const run = await withTransaction(async client => {
-    const created = await client.query<DagRun>(`INSERT INTO dag_runs (workflow_id,status,context,started_at) VALUES ($1,'running',$2,NOW()) RETURNING *`, [workflowId, { input }]);
-    for (const node of workflow.definition.nodes) await client.query(`INSERT INTO node_runs (dag_run_id,node_id,node_type,config) VALUES ($1,$2,$3,$4)`, [created.rows[0].id,node.id,node.type,node.config]);
+    const created = await client.query<DagRun>(`INSERT INTO dag_runs (workflow_id,workflow_version_id,status,context,trigger_type,trigger_metadata,started_at) VALUES ($1,$2,'running',$3,$4,$5,NOW()) RETURNING *`, [workflowId, version.id, { input }, trigger, metadata]);
+    for (const node of version.definition.nodes) await client.query(`INSERT INTO node_runs (dag_run_id,node_id,node_type,config) VALUES ($1,$2,$3,$4)`, [created.rows[0].id,node.id,node.type,node.config]);
     return created.rows[0];
   });
+  await recordEvent(run.id, 'run.started', null, { trigger, workflowVersion: version.version, ...metadata });
   emitRunStatusChanged(run.id, { status: RunStatus.RUNNING }); await dispatchReady(run.id); return run;
+}
+
+export async function startRun(userId: string, workflowId: string, input: unknown): Promise<DagRun> {
+  await getWorkflow(userId, workflowId);
+  return createVersionedRun(workflowId, await getPublishedWorkflowVersion(userId, workflowId), input, 'manual');
+}
+
+export async function startWebhookRun(workflowId: string, version: WorkflowVersion, input: unknown, endpointId: string): Promise<DagRun> {
+  return createVersionedRun(workflowId, version, input, 'webhook', { endpointId });
+}
+
+export async function cancelRun(userId: string, runId: string): Promise<void> {
+  const cancelled = await withTransaction(async client => {
+    const run = await client.query<{ id: string }>(
+      `SELECT r.id FROM dag_runs r JOIN workflows w ON w.id=r.workflow_id
+       WHERE r.id=$1 AND w.user_id=$2 AND r.status IN ('pending','running') FOR UPDATE`, [runId, userId],
+    );
+    if (!run.rows[0]) return false;
+    await client.query(`UPDATE node_runs SET status='cancelled',finished_at=NOW(),error=COALESCE(error,'Cancelled by author')
+                        WHERE dag_run_id=$1 AND status IN ('pending','running','awaiting_approval')`, [runId]);
+    await client.query(`UPDATE dag_runs SET status='cancelled',finished_at=NOW(),updated_at=NOW() WHERE id=$1`, [runId]);
+    return true;
+  });
+  if (!cancelled) throw createApiError('Run is not active or was not found', 409);
+  await recordEvent(runId, 'run.cancelled');
+  emitRunStatusChanged(runId, { status: RunStatus.CANCELLED, finishedAt: new Date().toISOString() });
 }
 
 export async function onNodeComplete(runId: string, workflowId: string, nodeId: string, output: unknown, attemptsMade = 0): Promise<void> {
@@ -126,12 +164,14 @@ export async function onNodeComplete(runId: string, workflowId: string, nodeId: 
     await client.query('UPDATE node_runs SET retry_count=$3 WHERE dag_run_id=$1 AND node_id=$2', [runId, nodeId, attemptsMade]);
     emitNodeOutputReady(runId, { nodeId, output: (output || {}) as Record<string, unknown> });
   });
+  await recordEvent(runId, 'node.completed', nodeId, { attemptsMade });
   await dispatchReady(runId);
 }
 
 export async function onNodeFailed(runId: string, nodeId: string, error: string, attemptsMade = 0): Promise<void> {
   await withTransaction(async client => { if (await updateNode(client, runId, nodeId, NodeStatus.FAILED, error)) { await client.query('UPDATE node_runs SET retry_count=$3 WHERE dag_run_id=$1 AND node_id=$2', [runId, nodeId, attemptsMade]); await client.query(`UPDATE dag_runs SET status='failed',finished_at=NOW(),updated_at=NOW() WHERE id=$1 AND status='running'`, [runId]); } });
   emitRunStatusChanged(runId, { status: RunStatus.FAILED, finishedAt: new Date().toISOString() });
+  await recordEvent(runId, 'node.failed', nodeId, { attemptsMade, error });
 }
 
 export async function resolveApproval(userId: string, runId: string, nodeId: string, approved: boolean): Promise<void> {
@@ -159,8 +199,19 @@ export async function getRun(userId: string, runId: string): Promise<RunDetailRe
   const run = await queryOne<DagRun>('SELECT r.* FROM dag_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.id=$1 AND w.user_id=$2', [runId,userId]);
   if (!run) throw createApiError('Run not found', 404);
   const nodes = await queryMany<NodeRun>('SELECT * FROM node_runs WHERE dag_run_id=$1 ORDER BY node_id', [runId]);
-  const workflow = await queryOne<Pick<Workflow,'id'|'name'|'definition'>>('SELECT id,name,definition FROM workflows WHERE id=$1', [run.workflow_id]);
-  if (!workflow) throw createApiError('Workflow not found',404); return { run,nodes,workflow };
+  const workflow = await queryOne<Pick<Workflow,'id'|'name'|'definition'>>(
+    `SELECT w.id,w.name,COALESCE(v.definition,w.definition) AS definition FROM workflows w
+     LEFT JOIN workflow_versions v ON v.id=$2 WHERE w.id=$1`, [run.workflow_id, run.workflow_version_id || null],
+  );
+  const events = await queryMany<any>('SELECT * FROM execution_events WHERE dag_run_id=$1 ORDER BY created_at', [runId]);
+  if (!workflow) throw createApiError('Workflow not found',404); return { run,nodes,workflow,events };
+}
+
+export async function listRuns(userId: string): Promise<RunSummary[]> {
+  return queryMany<RunSummary>(
+    `SELECT r.*,w.name AS workflow_name FROM dag_runs r JOIN workflows w ON w.id=r.workflow_id
+     WHERE w.user_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [userId],
+  );
 }
 
 export async function getNodeRun(userId: string, runId: string, nodeId: string): Promise<NodeRun> {
