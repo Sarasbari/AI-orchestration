@@ -30,10 +30,24 @@ function decrypt(value: string): string {
   return Buffer.concat([decipher.update(Buffer.from(ciphertext, 'base64url')), decipher.final()]).toString('utf8');
 }
 
-function blockedAddress(address: string): boolean {
-  if (address === '::1' || address === '0.0.0.0') return true;
-  if (address.includes(':')) return address.toLowerCase().startsWith('fc') || address.toLowerCase().startsWith('fd') || address.toLowerCase().startsWith('fe80');
-  const octets = address.split('.').map(Number);
+export function blockedAddress(address: string): boolean {
+  // URL.hostname retains brackets around IPv6 literals, while dns.lookup()
+  // does not. Normalise both forms before classifying the address.
+  const normalized = address.replace(/^\[|\]$/g, '').toLowerCase();
+  if (normalized === '::' || normalized === '::1' || normalized === '0.0.0.0') return true;
+  if (normalized.includes(':')) {
+    // IPv4-mapped IPv6 addresses (for example ::ffff:7f00:1) must receive
+    // the same private-network checks as their IPv4 counterpart.
+    if (normalized.startsWith('::ffff:')) {
+      const parts = normalized.slice('::ffff:'.length).split(':');
+      if (parts.length === 2 && parts.every(part => /^[0-9a-f]{1,4}$/.test(part))) {
+        const ipv4 = `${parseInt(parts[0], 16) >>> 8}.${parseInt(parts[0], 16) & 0xff}.${parseInt(parts[1], 16) >>> 8}.${parseInt(parts[1], 16) & 0xff}`;
+        return blockedAddress(ipv4);
+      }
+    }
+    return normalized.startsWith('fc') || normalized.startsWith('fd') || normalized.startsWith('fe80');
+  }
+  const octets = normalized.split('.').map(Number);
   return octets[0] === 10 || octets[0] === 127 || octets[0] === 0 || (octets[0] === 169 && octets[1] === 254)
     || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) || (octets[0] === 192 && octets[1] === 168);
 }
@@ -44,7 +58,8 @@ export async function assertSafeToolUrl(value: string): Promise<URL> {
   try { url = new URL(value); } catch { throw createApiError('Tool URL is invalid', 400); }
   if (url.protocol !== 'https:') throw createApiError('Tool URLs must use HTTPS', 400);
   if (url.username || url.password || url.port) throw createApiError('Tool URL must not include credentials or a custom port', 400);
-  const address = isIP(url.hostname) ? url.hostname : (await lookup(url.hostname, { family: 0 })).address;
+  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  const address = isIP(hostname) ? hostname : (await lookup(hostname, { family: 0 })).address;
   if (blockedAddress(address)) throw createApiError('Tool URL resolves to a private or unsafe network address', 400);
   return url;
 }
@@ -120,7 +135,8 @@ export async function getToolsForRun(runId: string, nodeId: string): Promise<Pic
 /** Called only by a worker route after run ownership and allowed-tool checks. */
 export async function executeToolForRun(runId: string, nodeId: string, toolId: string, input: unknown): Promise<Record<string, unknown>> {
   const node = await queryOne<{ node_type: string; config: { toolId?: string; toolIds?: string[] } }>(
-    `SELECT node_type,config FROM node_runs WHERE dag_run_id=$1 AND node_id=$2`, [runId, nodeId],
+    `SELECT n.node_type,n.config FROM node_runs n JOIN dag_runs r ON r.id=n.dag_run_id
+     WHERE n.dag_run_id=$1 AND n.node_id=$2 AND n.status='running' AND r.status='running'`, [runId, nodeId],
   );
   const allowed = node?.node_type === 'http_tool' ? node.config.toolId === toolId : node?.node_type === 'agent_task' && (node.config.toolIds || []).includes(toolId);
   if (!allowed) throw createApiError('This tool is not allowed by the node configuration', 403);
