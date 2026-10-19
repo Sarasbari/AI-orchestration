@@ -169,7 +169,17 @@ export async function onNodeComplete(runId: string, workflowId: string, nodeId: 
 }
 
 export async function onNodeFailed(runId: string, nodeId: string, error: string, attemptsMade = 0): Promise<void> {
-  await withTransaction(async client => { if (await updateNode(client, runId, nodeId, NodeStatus.FAILED, error)) { await client.query('UPDATE node_runs SET retry_count=$3 WHERE dag_run_id=$1 AND node_id=$2', [runId, nodeId, attemptsMade]); await client.query(`UPDATE dag_runs SET status='failed',finished_at=NOW(),updated_at=NOW() WHERE id=$1 AND status='running'`, [runId]); } });
+  // A worker can finish (or exhaust retries) after an author cancels its run.
+  // Only publish a failure when this callback actually transitioned a live
+  // node. Otherwise a stale queue event would make the UI show "failed" for
+  // a run that is correctly persisted as cancelled.
+  const failed = await withTransaction(async client => {
+    if (!await updateNode(client, runId, nodeId, NodeStatus.FAILED, error)) return false;
+    await client.query('UPDATE node_runs SET retry_count=$3 WHERE dag_run_id=$1 AND node_id=$2', [runId, nodeId, attemptsMade]);
+    await client.query(`UPDATE dag_runs SET status='failed',finished_at=NOW(),updated_at=NOW() WHERE id=$1 AND status='running'`, [runId]);
+    return true;
+  });
+  if (!failed) return;
   emitRunStatusChanged(runId, { status: RunStatus.FAILED, finishedAt: new Date().toISOString() });
   await recordEvent(runId, 'node.failed', nodeId, { attemptsMade, error });
 }
