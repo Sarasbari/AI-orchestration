@@ -35,34 +35,35 @@
 
 @layer base {
   :root {
-    --background: #ffffff;
-    --foreground: #09090b;
+    /* Apple-modern palette: 60% soft neutral, 30% charcoal, 10% blue action. */
+    --background: #f5f5f7;
+    --foreground: #1d1d1f;
 
     --card: #ffffff;
-    --card-foreground: #09090b;
+    --card-foreground: #1d1d1f;
 
     --popover: #ffffff;
-    --popover-foreground: #09090b;
+    --popover-foreground: #1d1d1f;
 
-    --primary: #18181b;
-    --primary-foreground: #fafafa;
+    --primary: #007aff;
+    --primary-foreground: #ffffff;
 
-    --secondary: #f4f4f5;
-    --secondary-foreground: #18181b;
+    --secondary: #e8e8ed;
+    --secondary-foreground: #1d1d1f;
 
-    --muted: #f4f4f5;
-    --muted-foreground: #71717a;
+    --muted: #e8e8ed;
+    --muted-foreground: #6e6e73;
 
-    --accent: #f4f4f5;
-    --accent-foreground: #18181b;
+    --accent: #dcecff;
+    --accent-foreground: #007aff;
 
-    --destructive: #ef4444;
-    --destructive-foreground: #fafafa;
+    --destructive: #d92d20;
+    --destructive-foreground: #ffffff;
 
-    --border: #e4e4e7;
-    --input: #e4e4e7;
-    --ring: #18181b;
-    --radius: 0.5rem;
+    --border: #d2d2d7;
+    --input: #d2d2d7;
+    --ring: #007aff;
+    --radius: 0.75rem;
   }
 }
 
