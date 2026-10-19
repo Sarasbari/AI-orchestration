@@ -30,7 +30,7 @@ export function DagCanvas({ readOnly = false }: DagCanvasProps) {
   };
 
   return (
-    <div className="w-full h-full bg-slate-50/50 rounded-lg border shadow-inner">
+    <div className="w-full h-full bg-background rounded-lg border shadow-inner">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -42,7 +42,7 @@ export function DagCanvas({ readOnly = false }: DagCanvasProps) {
         nodesDraggable={!readOnly}
         nodesConnectable={!readOnly}
         elementsSelectable={true}
-        className="bg-zinc-50"
+        className="bg-background"
       >
         <Background variant={BackgroundVariant.Dots} gap={12} size={1} />
         <Controls />
@@ -55,21 +55,21 @@ export function DagCanvas({ readOnly = false }: DagCanvasProps) {
             >
               <Bot className="w-4 h-4" /> Add LLM
             </button>
-            <button onClick={() => handleAddNode(NodeType.AGENT_TASK)} className="flex items-center gap-2 px-3 py-1.5 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700">
+            <button onClick={() => handleAddNode(NodeType.AGENT_TASK)} className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90">
               <Bot className="w-4 h-4" /> Add Agent
             </button>
-            <button onClick={() => handleAddNode(NodeType.HTTP_TOOL)} className="flex items-center gap-2 px-3 py-1.5 text-sm bg-teal-600 text-white rounded-md hover:bg-teal-700">
+            <button onClick={() => handleAddNode(NodeType.HTTP_TOOL)} className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90">
               <Wrench className="w-4 h-4" /> Add API Tool
             </button>
             <button
               onClick={() => handleAddNode(NodeType.CONDITIONAL)}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm bg-purple-600 text-white rounded-md hover:bg-purple-700"
+              className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
             >
               <GitBranch className="w-4 h-4" /> Add Condition
             </button>
             <button
               onClick={() => handleAddNode(NodeType.APPROVAL)}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm bg-orange-500 text-white rounded-md hover:bg-orange-600"
+              className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
             >
               <CheckSquare className="w-4 h-4" /> Add Approval
             </button>

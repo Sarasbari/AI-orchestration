@@ -10,15 +10,15 @@ export function CustomWorkflowNode({ data, selected }: NodeProps) {
   const getIcon = () => {
     switch (nodeData.type) {
       case NodeType.LLM_TASK:
-        return <Bot className="w-5 h-5 text-blue-500" />;
+        return <Bot className="w-5 h-5 text-primary" />;
       case NodeType.AGENT_TASK:
-        return <Bot className="w-5 h-5 text-indigo-600" />;
+        return <Bot className="w-5 h-5 text-primary" />;
       case NodeType.HTTP_TOOL:
-        return <Wrench className="w-5 h-5 text-teal-600" />;
+        return <Wrench className="w-5 h-5 text-primary" />;
       case NodeType.CONDITIONAL:
-        return <GitBranch className="w-5 h-5 text-purple-500" />;
+        return <GitBranch className="w-5 h-5 text-primary" />;
       case NodeType.APPROVAL:
-        return <CheckSquare className="w-5 h-5 text-orange-500" />;
+        return <CheckSquare className="w-5 h-5 text-primary" />;
       default:
         return null;
     }
@@ -27,15 +27,15 @@ export function CustomWorkflowNode({ data, selected }: NodeProps) {
   const getStatusColor = () => {
     switch (nodeData.status) {
       case 'running':
-        return 'border-blue-500 bg-blue-50';
+        return 'border-primary bg-accent';
       case 'success':
-        return 'border-green-500 bg-green-50';
+        return 'border-primary bg-card';
       case 'failed':
-        return 'border-red-500 bg-red-50';
+        return 'border-destructive bg-card';
       case 'awaiting_approval':
-        return 'border-orange-500 bg-orange-50';
+        return 'border-primary bg-accent';
       case 'skipped':
-        return 'border-slate-300 bg-slate-50 opacity-70';
+        return 'border-border bg-muted opacity-70';
       default:
         return 'border-border bg-card';
     }
@@ -65,11 +65,11 @@ export function CustomWorkflowNode({ data, selected }: NodeProps) {
         {nodeData.status && (
           <span className={cn(
             "text-xs capitalize mt-1 flex items-center gap-1",
-            nodeData.status === 'running' && 'text-blue-600',
-            nodeData.status === 'success' && 'text-green-600',
-            nodeData.status === 'failed' && 'text-red-600',
-            nodeData.status === 'awaiting_approval' && 'text-orange-700',
-            nodeData.status === 'skipped' && 'text-slate-500',
+            nodeData.status === 'running' && 'text-primary',
+            nodeData.status === 'success' && 'text-primary',
+            nodeData.status === 'failed' && 'text-destructive',
+            nodeData.status === 'awaiting_approval' && 'text-primary',
+            nodeData.status === 'skipped' && 'text-muted-foreground',
             nodeData.status === 'pending' && 'text-muted-foreground'
           )}>
             {nodeData.status === 'running' && <Clock className="w-3 h-3 animate-spin" />}
