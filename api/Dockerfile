@@ -28,7 +28,7 @@ COPY --from=builder /app/shared/dist ./shared/dist
 COPY --from=builder /app/api/package.json ./api/package.json
 COPY --from=builder /app/api/dist ./api/dist
 COPY --from=builder /app/api/src/models/schema.sql ./api/dist/models/schema.sql
-RUN npm prune --omit=dev && chown -R node:node /app
+RUN chown -R node:node /app
 USER node
 
 EXPOSE 3000
