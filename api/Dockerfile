@@ -21,14 +21,13 @@ FROM node:20-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/shared/package.json ./shared/package.json
-COPY --from=builder /app/shared/dist ./shared/dist
-COPY --from=builder /app/api/package.json ./api/package.json
-COPY --from=builder /app/api/dist ./api/dist
-COPY --from=builder /app/api/src/models/schema.sql ./api/dist/models/schema.sql
-RUN chown -R node:node /app
+COPY --chown=node:node --from=builder /app/package.json ./
+COPY --chown=node:node --from=builder /app/node_modules ./node_modules
+COPY --chown=node:node --from=builder /app/shared/package.json ./shared/package.json
+COPY --chown=node:node --from=builder /app/shared/dist ./shared/dist
+COPY --chown=node:node --from=builder /app/api/package.json ./api/package.json
+COPY --chown=node:node --from=builder /app/api/dist ./api/dist
+COPY --chown=node:node --from=builder /app/api/src/models/schema.sql ./api/dist/models/schema.sql
 # Kubernetes restricted security policies can verify a numeric UID but not the
 # image's named `node` user. Node's standard non-root user is UID 1000.
 USER 1000
