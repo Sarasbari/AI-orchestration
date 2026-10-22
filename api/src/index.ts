@@ -15,6 +15,7 @@ import { workflowRouter } from './routes/workflow.routes';
 import { runRouter } from './routes/run.routes';
 import { toolRouter } from './routes/tool.routes';
 import { webhookManagementRouter, publicWebhookRouter } from './routes/webhook.routes';
+import { providerRouter } from './routes/provider.routes';
 import { initSocketServer } from './socket/socket.service';
 import { initDatabase, query } from './models/db';
 import { closeDatabasePool } from './models/db';
@@ -93,6 +94,7 @@ app.use('/api', runRouter);
 app.use('/api', toolRouter);
 app.use('/api', webhookManagementRouter);
 app.use('/api', publicWebhookRouter);
+app.use('/api/providers', providerRouter);
 
 // ==========================================
 // Error Handler (must be last)
