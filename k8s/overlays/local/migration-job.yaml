@@ -1,0 +1,50 @@
+# Local-only migration Job. Docker Desktop's bundled PostgreSQL does not use
+# TLS, unlike the managed PostgreSQL service used by production.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ai-orch-db-migrate
+  labels:
+    app.kubernetes.io/name: ai-orchestration
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ai-orchestration
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ai-orch-api:local-v2
+          imagePullPolicy: Never
+          command: ["node", "api/dist/models/migrate.js"]
+          env:
+            - name: NODE_ENV
+              value: "development"
+            - name: PG_SSL_REJECT_UNAUTHORIZED
+              value: "false"
+          envFrom:
+            - secretRef:
+                name: ai-orch-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
