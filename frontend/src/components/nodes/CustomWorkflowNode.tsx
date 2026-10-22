@@ -29,23 +29,23 @@ export function CustomWorkflowNode({ data, selected }: NodeProps) {
       case 'running':
         return 'border-primary bg-accent';
       case 'success':
-        return 'border-primary bg-card';
+        return 'border-foreground bg-card';
       case 'failed':
-        return 'border-destructive bg-card';
+        return 'border-destructive bg-destructive/10';
       case 'awaiting_approval':
         return 'border-primary bg-accent';
       case 'skipped':
-        return 'border-border bg-muted opacity-70';
+        return 'border-foreground bg-muted opacity-70';
       default:
-        return 'border-border bg-card';
+        return 'border-foreground bg-card';
     }
   };
 
   return (
     <div
       className={cn(
-        "relative rounded-md border-2 p-3 shadow-sm min-w-[150px] flex items-center gap-3 transition-colors",
-        selected ? 'border-primary ring-2 ring-primary ring-opacity-50' : '',
+        "relative rounded-[4px] border-[3px] p-3 shadow-[4px_4px_0_#1d1d1f] min-w-[150px] flex items-center gap-3 transition-colors",
+        selected ? 'ring-2 ring-primary ring-opacity-50' : '',
         getStatusColor()
       )}
     >
@@ -53,18 +53,18 @@ export function CustomWorkflowNode({ data, selected }: NodeProps) {
       <Handle
         type="target"
         position={Position.Top}
-        className="w-3 h-3 border-2 border-primary bg-background"
+        className="w-3 h-3 border-[2px] border-foreground bg-background"
       />
 
-      <div className="flex items-center justify-center bg-muted p-2 rounded-md">
+      <div className="flex items-center justify-center bg-muted border-[2px] border-foreground p-2 rounded-[4px]">
         {getIcon()}
       </div>
 
       <div className="flex flex-col">
-        <span className="text-sm font-medium text-foreground">{nodeData.label}</span>
+        <span className="text-sm font-bold text-foreground">{nodeData.label}</span>
         {nodeData.status && (
           <span className={cn(
-            "text-xs capitalize mt-1 flex items-center gap-1",
+            "text-xs capitalize mt-1 flex items-center gap-1 font-semibold",
             nodeData.status === 'running' && 'text-primary',
             nodeData.status === 'success' && 'text-primary',
             nodeData.status === 'failed' && 'text-destructive',
@@ -82,7 +82,7 @@ export function CustomWorkflowNode({ data, selected }: NodeProps) {
       <Handle
         type="source"
         position={Position.Bottom}
-        className="w-3 h-3 border-2 border-primary bg-background"
+        className="w-3 h-3 border-[2px] border-foreground bg-background"
       />
     </div>
   );
