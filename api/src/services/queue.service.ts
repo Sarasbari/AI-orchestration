@@ -12,6 +12,9 @@ const connection = {
   host: redisUrl.hostname,
   port: Number(redisUrl.port || 6379),
   ...(redisUrl.password ? { password: decodeURIComponent(redisUrl.password) } : {}),
+  // DigitalOcean Managed Redis uses rediss:// endpoints. BullMQ receives
+  // connection options rather than the original URL, so preserve TLS here.
+  ...(redisUrl.protocol === 'rediss:' ? { tls: {} } : {}),
 };
 
 export const executionQueue = new Queue(QUEUE_NAME, { connection });
