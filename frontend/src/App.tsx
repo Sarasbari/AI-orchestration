@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Link, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, Navigate, useNavigate } from 'react-router-dom';
 import { Dashboard } from './pages/Dashboard';
 import { Builder } from './pages/Builder';
 import { AuthPage } from './pages/Auth';
@@ -29,6 +29,10 @@ function Header() {
   );
 }
 
+function RequireAuth({ children }: { children: React.ReactElement }) {
+  return localStorage.getItem('token') ? children : <Navigate to="/auth" replace />;
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -38,12 +42,12 @@ function App() {
         <AppErrorBoundary>
           <main className="min-h-0 flex-1 overflow-y-auto">
             <Routes>
-              <Route path="/" element={<Dashboard />} />
               <Route path="/auth" element={<AuthPage />} />
-              <Route path="/build" element={<Builder />} />
-              <Route path="/build/:id" element={<Builder />} />
-              <Route path="/run/:workflowId/:runId" element={<RunViewer />} />
-              <Route path="/tools" element={<Tools />} />
+              <Route path="/" element={<RequireAuth><Dashboard /></RequireAuth>} />
+              <Route path="/build" element={<RequireAuth><Builder /></RequireAuth>} />
+              <Route path="/build/:id" element={<RequireAuth><Builder /></RequireAuth>} />
+              <Route path="/run/:workflowId/:runId" element={<RequireAuth><RunViewer /></RequireAuth>} />
+              <Route path="/tools" element={<RequireAuth><Tools /></RequireAuth>} />
             </Routes>
           </main>
         </AppErrorBoundary>
