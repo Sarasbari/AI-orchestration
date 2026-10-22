@@ -124,6 +124,12 @@ export const api = {
     create: (data: { name: string; value: string }) => fetchAuth('/credentials', { method: 'POST', body: JSON.stringify(data) }) as Promise<Credential>,
     remove: (id: string) => fetchAuth(`/credentials/${id}`, { method: 'DELETE' }),
   },
+  providers: {
+    geminiModels: async (): Promise<string[]> => {
+      const response = await fetchAuth('/providers/gemini/models') as { models: string[] };
+      return response.models;
+    },
+  },
   webhooks: {
     create: (workflowId: string) => fetchAuth(`/workflows/${workflowId}/webhook`, { method: 'POST' }) as Promise<{ id: string; secret: string; version: number }>,
   },
