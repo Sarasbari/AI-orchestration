@@ -20,20 +20,28 @@ function getCookie(req: Request, name: string): string | undefined {
 
 const attempts = new Map<string, { count: number; resetAt: number }>();
 function authRateLimit(req: Request, res: Response, next: NextFunction): void {
-  const key = req.ip || 'unknown'; const now = Date.now(); const previous = attempts.get(key);
+  if (process.env.NODE_ENV !== 'production') {
+    return next();
+  }
+  const key = req.ip || 'unknown';
+  const now = Date.now();
+  const previous = attempts.get(key);
   const entry = !previous || previous.resetAt < now ? { count: 0, resetAt: now + 15 * 60_000 } : previous;
-  entry.count += 1; attempts.set(key, entry);
-  if (entry.count > 20) { res.status(429).json({ error: 'Too many authentication attempts' }); return; }
+  entry.count += 1;
+  attempts.set(key, entry);
+  if (entry.count > 20) {
+    res.status(429).json({ error: { message: 'Too many authentication attempts. Please try again in 15 minutes.' } });
+    return;
+  }
   next();
 }
-
-authRouter.use(authRateLimit);
 
 // ==========================================
 // POST /api/auth/register
 // ==========================================
 authRouter.post(
   '/register',
+  authRateLimit,
   validateBody(registerSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -57,6 +65,7 @@ authRouter.post(
 // ==========================================
 authRouter.post(
   '/login',
+  authRateLimit,
   validateBody(loginSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
