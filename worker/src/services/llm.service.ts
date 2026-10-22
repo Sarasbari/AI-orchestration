@@ -14,12 +14,39 @@ const groq = new Groq({ apiKey: GROQ_API_KEY });
 const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 
 let groqModelCache: { models: Set<string>; expiresAt: number } | null = null;
+let geminiModelCache: { models: Set<string>; expiresAt: number } | null = null;
 
 async function getGroqModels(): Promise<Set<string>> {
   if (groqModelCache && groqModelCache.expiresAt > Date.now()) return groqModelCache.models;
   const response = await groq.models.list();
   const models = new Set((response.data || []).map(model => model.id));
   groqModelCache = { models, expiresAt: Date.now() + 5 * 60 * 1000 };
+  return models;
+}
+
+async function getGeminiModels(): Promise<Set<string>> {
+  if (geminiModelCache && geminiModelCache.expiresAt > Date.now()) return geminiModelCache.models;
+  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {
+    headers: { 'x-goog-api-key': GEMINI_API_KEY },
+  });
+  if (!response.ok) throw new Error('Unable to load Gemini models. Check GEMINI_API_KEY and try again.');
+
+  const models = new Set<string>();
+  let body = await response.json() as { models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>; nextPageToken?: string };
+  for (const model of body.models || []) {
+    if (model.name && model.supportedGenerationMethods?.includes('generateContent')) models.add(model.name.replace(/^models\//, ''));
+  }
+  while (body.nextPageToken) {
+    const page = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&pageToken=${encodeURIComponent(body.nextPageToken)}`, {
+      headers: { 'x-goog-api-key': GEMINI_API_KEY },
+    });
+    if (!page.ok) throw new Error('Unable to load Gemini models. Check GEMINI_API_KEY and try again.');
+    body = await page.json() as typeof body;
+    for (const model of body.models || []) {
+      if (model.name && model.supportedGenerationMethods?.includes('generateContent')) models.add(model.name.replace(/^models\//, ''));
+    }
+  }
+  geminiModelCache = { models, expiresAt: Date.now() + 5 * 60 * 1000 };
   return models;
 }
 
@@ -95,6 +122,10 @@ async function callGroq(request: LLMRequest): Promise<LLMResponse> {
 async function callGemini(request: LLMRequest): Promise<LLMResponse> {
   if (!GEMINI_API_KEY) {
     throw new Error('Gemini is not configured. Add GEMINI_API_KEY to .env and restart the worker.');
+  }
+  const availableModels = await getGeminiModels();
+  if (!availableModels.has(request.model)) {
+    throw new Error(`Gemini model "${request.model}" is not available for this API key. Choose one of: ${[...availableModels].join(', ') || 'an enabled Gemini model with generateContent support'}.`);
   }
   const model = genAI.getGenerativeModel({
     model: request.model,
