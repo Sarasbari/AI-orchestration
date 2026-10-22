@@ -1,0 +1,109 @@
+name: Deploy production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-orchestration-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, migrate, and deploy
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      REGISTRY: registry.digitalocean.com/${{ secrets.DO_REGISTRY_NAME }}
+      IMAGE_TAG: ${{ github.sha }}
+      NAMESPACE: ai-orchestration
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Verify application
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+          npm test
+
+      - name: Authenticate to DigitalOcean
+        uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DO_API_TOKEN }}
+
+      - name: Build and push immutable images
+        run: |
+          set -euo pipefail
+          doctl registry login --expiry-seconds 1200
+          docker build -f api/Dockerfile -t "$REGISTRY/ai-orch-api:$IMAGE_TAG" .
+          docker build -f worker/Dockerfile -t "$REGISTRY/ai-orch-worker:$IMAGE_TAG" .
+          docker build -f frontend/Dockerfile -t "$REGISTRY/ai-orch-frontend:$IMAGE_TAG" .
+          docker push "$REGISTRY/ai-orch-api:$IMAGE_TAG"
+          docker push "$REGISTRY/ai-orch-worker:$IMAGE_TAG"
+          docker push "$REGISTRY/ai-orch-frontend:$IMAGE_TAG"
+
+      - name: Configure cluster access
+        env:
+          DOKS_CLUSTER_NAME: ${{ secrets.DOKS_CLUSTER_NAME }}
+        run: |
+          set -euo pipefail
+          doctl kubernetes cluster kubeconfig save --expiry-seconds 1200 "$DOKS_CLUSTER_NAME"
+
+      - name: Create deployment secret
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
+          INTERNAL_API_SECRET: ${{ secrets.INTERNAL_API_SECRET }}
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          kubectl apply -f k8s/base/namespace.yaml
+          sed "s|REPLACE_WITH_HOST|$DEPLOY_HOST|g" k8s/base/configmap.yaml | kubectl -n "$NAMESPACE" apply -f -
+          kubectl -n "$NAMESPACE" create secret generic ai-orch-secrets \
+            --from-literal=DATABASE_URL="$DATABASE_URL" \
+            --from-literal=REDIS_URL="$REDIS_URL" \
+            --from-literal=JWT_SECRET="$JWT_SECRET" \
+            --from-literal=JWT_REFRESH_SECRET="$JWT_REFRESH_SECRET" \
+            --from-literal=INTERNAL_API_SECRET="$INTERNAL_API_SECRET" \
+            --from-literal=ENCRYPTION_KEY="$ENCRYPTION_KEY" \
+            --from-literal=GROQ_API_KEY="$GROQ_API_KEY" \
+            --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY" \
+            --dry-run=client -o yaml | kubectl -n "$NAMESPACE" apply -f -
+
+      - name: Run migration gate
+        run: |
+          set -euo pipefail
+          kubectl -n "$NAMESPACE" delete job ai-orch-db-migrate --ignore-not-found
+          sed -e "s|REGISTRY_NAME|${{ secrets.DO_REGISTRY_NAME }}|g" \
+              -e "s|IMAGE_TAG|$IMAGE_TAG|g" \
+              k8s/base/migration-job.yaml | kubectl -n "$NAMESPACE" apply -f -
+          kubectl -n "$NAMESPACE" wait --for=condition=complete job/ai-orch-db-migrate --timeout=10m
+
+      - name: Validate and deploy workloads
+        run: |
+          set -euo pipefail
+          kubectl kustomize k8s/overlays/production | \
+            sed -e "s|REGISTRY_NAME|${{ secrets.DO_REGISTRY_NAME }}|g" \
+                -e "s|IMAGE_TAG|$IMAGE_TAG|g" \
+                -e "s|REPLACE_WITH_HOST|$DEPLOY_HOST|g" > rendered.yaml
+          kubectl apply --server-side --dry-run=server -f rendered.yaml
+          kubectl apply --server-side -f rendered.yaml
+          kubectl -n "$NAMESPACE" rollout status deployment/ai-orch-api --timeout=5m
+          kubectl -n "$NAMESPACE" rollout status deployment/ai-orch-worker --timeout=5m
+          kubectl -n "$NAMESPACE" rollout status deployment/ai-orch-frontend --timeout=5m
+          kubectl -n "$NAMESPACE" get pods,svc,ingress
