@@ -1,0 +1,67 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ai-orchestration-local
+resources:
+  - ../../base
+  - data-services.yaml
+configMapGenerator:
+  - name: ai-orch-config
+    behavior: replace
+    literals:
+      # Local PostgreSQL runs without TLS. Development mode also keeps refresh
+      # cookies usable at the HTTP localhost address used by port-forward.
+      - NODE_ENV=development
+      - PORT=3000
+      - WORKER_HEALTH_PORT=3001
+      - PG_SSL_REJECT_UNAUTHORIZED=false
+      - FRONTEND_URL=http://localhost:8080
+      - API_URL=http://api-svc:3000/api
+images:
+  - name: registry.digitalocean.com/REGISTRY_NAME/ai-orch-api
+    newName: ai-orch-api
+    # The deployment script replaces this sentinel with a fresh tag each run.
+    newTag: local-v2
+  - name: registry.digitalocean.com/REGISTRY_NAME/ai-orch-worker
+    newName: ai-orch-worker
+    newTag: local-v2
+  - name: registry.digitalocean.com/REGISTRY_NAME/ai-orch-frontend
+    newName: ai-orch-frontend
+    newTag: local-v2
+patches:
+  - target:
+      kind: Ingress
+      name: ai-orch
+    patch: |-
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: ai-orch
+      $patch: delete
+  - target:
+      kind: Namespace
+      name: ai-orchestration
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: ai-orchestration-local
+  - target:
+      kind: Deployment
+      name: ai-orch-api
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: ai-orch-worker
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: ai-orch-frontend
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
