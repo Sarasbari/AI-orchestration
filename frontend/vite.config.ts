@@ -7,6 +7,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      // The shared package is compiled as CommonJS for the API and worker.
+      // Resolve its TypeScript source for the browser build so Vite receives
+      // native ESM exports such as NodeType and SOCKET_EVENTS.
+      '@ai-orchestration/shared': path.resolve(__dirname, '../shared/src'),
     },
   },
   server: {
