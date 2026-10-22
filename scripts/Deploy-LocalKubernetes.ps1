@@ -67,9 +67,7 @@ if ($LASTEXITCODE -ne 0) {
 Invoke-Checked 'Building API image' { docker build --pull -f api/Dockerfile -t "ai-orch-api:$Tag" . }
 Invoke-Checked 'Building worker image' { docker build --pull -f worker/Dockerfile -t "ai-orch-worker:$Tag" . }
 Invoke-Checked 'Building frontend image' {
-  docker build --pull -f frontend/Dockerfile -t "ai-orch-frontend:$Tag" `
-    --build-arg VITE_API_URL=http://localhost:3000 `
-    --build-arg VITE_WS_URL=http://localhost:3000 .
+  docker build --pull -f frontend/Dockerfile -t "ai-orch-frontend:$Tag" .
 }
 
 foreach ($Image in @("ai-orch-api:$Tag", "ai-orch-worker:$Tag")) {
@@ -126,7 +124,6 @@ Invoke-Checked 'Waiting for frontend rollout' {
 }
 
 Write-Host "`nLocal deployment succeeded with image tag: $Tag" -ForegroundColor Green
-Write-Host "Open two PowerShell windows and run:"
-Write-Host "  kubectl -n $Namespace port-forward service/api-svc 3000:3000"
+Write-Host "Run this command in one PowerShell window:"
 Write-Host "  kubectl -n $Namespace port-forward service/frontend-svc 8080:80"
-Write-Host "Then open http://localhost:8080 and verify http://localhost:3000/api/ready"
+Write-Host "Then open http://localhost:8080 and verify http://localhost:8080/api/ready"
