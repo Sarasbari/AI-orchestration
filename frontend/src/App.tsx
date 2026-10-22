@@ -18,13 +18,13 @@ function Header() {
   };
 
   return (
-    <header className="h-14 border-b flex items-center justify-between px-4 shrink-0 bg-card z-10 relative">
-      <Link to="/" className="flex items-center gap-2 font-bold text-lg text-foreground hover:opacity-80">
+    <header className="h-14 border-b-[3px] border-foreground flex items-center justify-between px-4 shrink-0 bg-card z-10 relative">
+      <Link to="/" className="flex items-center gap-2 font-black tracking-tight text-lg text-foreground hover:opacity-80">
         <Sparkles className="text-primary w-5 h-5" />
         AI Agent Orchestrator
       </Link>
       
-      {token && <div className="flex items-center gap-4"><Link to="/tools" className="text-sm text-muted-foreground hover:text-foreground">Tools</Link><button onClick={handleLogout} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"><LogOut className="w-4 h-4" />Logout</button></div>}
+      {token && <div className="flex items-center gap-3"><Link to="/tools" className="brutal-btn-sm px-3 py-1 text-sm font-medium text-foreground bg-secondary">Tools</Link><button onClick={handleLogout} className="brutal-btn-sm flex items-center gap-2 px-3 py-1 text-sm font-medium text-foreground bg-secondary"><LogOut className="w-4 h-4" />Logout</button></div>}
     </header>
   );
 }

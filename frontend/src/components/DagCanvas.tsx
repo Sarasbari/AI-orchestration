@@ -30,7 +30,7 @@ export function DagCanvas({ readOnly = false }: DagCanvasProps) {
   };
 
   return (
-    <div className="w-full h-full bg-background rounded-lg border shadow-inner">
+    <div className="w-full h-full bg-background border-[3px] border-foreground rounded-[4px]">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -48,28 +48,28 @@ export function DagCanvas({ readOnly = false }: DagCanvasProps) {
         <Controls />
         
         {!readOnly && (
-          <Panel position="top-left" className="bg-card p-2 rounded-md shadow-sm border flex gap-2">
+          <Panel position="top-left" className="brutal-card bg-card p-2 flex gap-2">
             <button
               onClick={() => handleAddNode(NodeType.LLM_TASK)}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+              className="brutal-btn-sm flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground"
             >
               <Bot className="w-4 h-4" /> Add LLM
             </button>
-            <button onClick={() => handleAddNode(NodeType.AGENT_TASK)} className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90">
+            <button onClick={() => handleAddNode(NodeType.AGENT_TASK)} className="brutal-btn-sm flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground">
               <Bot className="w-4 h-4" /> Add Agent
             </button>
-            <button onClick={() => handleAddNode(NodeType.HTTP_TOOL)} className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90">
+            <button onClick={() => handleAddNode(NodeType.HTTP_TOOL)} className="brutal-btn-sm flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground">
               <Wrench className="w-4 h-4" /> Add API Tool
             </button>
             <button
               onClick={() => handleAddNode(NodeType.CONDITIONAL)}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+              className="brutal-btn-sm flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground"
             >
               <GitBranch className="w-4 h-4" /> Add Condition
             </button>
             <button
               onClick={() => handleAddNode(NodeType.APPROVAL)}
-              className="flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+              className="brutal-btn-sm flex items-center gap-2 px-3 py-1.5 text-sm bg-primary text-primary-foreground"
             >
               <CheckSquare className="w-4 h-4" /> Add Approval
             </button>

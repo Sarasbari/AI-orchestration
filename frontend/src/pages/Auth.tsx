@@ -32,10 +32,10 @@ export function AuthPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <div className="w-full max-w-md bg-card border rounded-lg shadow-sm p-8">
+      <div className="w-full max-w-md bg-card brutal-modal p-8">
         <div className="flex flex-col items-center mb-8">
           <Sparkles className="w-10 h-10 text-primary mb-4" />
-          <h1 className="text-2xl font-bold text-foreground">
+          <h1 className="text-2xl text-foreground">
             {isLogin ? 'Welcome back' : 'Create an account'}
           </h1>
           <p className="text-muted-foreground mt-2 text-sm text-center">
@@ -46,7 +46,7 @@ export function AuthPage() {
         </div>
 
         {error && (
-          <div className="bg-destructive/10 text-destructive p-3 rounded-md text-sm mb-4">
+          <div className="bg-destructive/10 text-destructive border-[2px] border-destructive rounded-[4px] p-3 text-sm mb-4">
             {error}
           </div>
         )}
@@ -59,19 +59,23 @@ export function AuthPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className="w-full px-3 py-2 bg-background brutal-input"
               placeholder="you@example.com"
             />
           </div>
           
           <div className="space-y-2">
-            <label className="text-sm font-medium text-foreground">Password</label>
+            <div className="flex justify-between items-center">
+              <label className="text-sm font-medium text-foreground">Password</label>
+              {!isLogin && <span className="text-xs text-muted-foreground font-mono">min 8 characters</span>}
+            </div>
             <input
               type="password"
               required
+              minLength={isLogin ? 1 : 8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className="w-full px-3 py-2 bg-background brutal-input"
               placeholder="••••••••"
             />
           </div>
@@ -79,7 +83,7 @@ export function AuthPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-primary text-primary-foreground py-2 rounded-md font-medium hover:bg-primary/90 transition-colors flex items-center justify-center disabled:opacity-50"
+            className="w-full bg-primary text-primary-foreground py-2 font-medium brutal-btn flex items-center justify-center"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : (isLogin ? 'Sign In' : 'Sign Up')}
           </button>
