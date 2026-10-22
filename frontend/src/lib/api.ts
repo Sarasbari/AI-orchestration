@@ -17,13 +17,19 @@ async function fetchAuth(url: string, options: RequestInit = {}) {
     credentials: 'include',
   });
 
-  if (res.status === 401 && url !== '/auth/refresh') {
-    const refresh = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
-    if (refresh.ok) {
-      const refreshed = await refresh.json();
-      localStorage.setItem('token', refreshed.accessToken);
-      headers.set('Authorization', `Bearer ${refreshed.accessToken}`);
-      res = await fetch(`${API_BASE}${url}`, { ...options, headers, credentials: 'include' });
+  if (res.status === 401 && url !== '/auth/refresh' && token) {
+    try {
+      const refresh = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+      if (refresh.ok) {
+        const refreshed = await refresh.json();
+        localStorage.setItem('token', refreshed.accessToken);
+        headers.set('Authorization', `Bearer ${refreshed.accessToken}`);
+        res = await fetch(`${API_BASE}${url}`, { ...options, headers, credentials: 'include' });
+      } else {
+        localStorage.removeItem('token');
+      }
+    } catch {
+      localStorage.removeItem('token');
     }
   }
 
@@ -31,14 +37,25 @@ async function fetchAuth(url: string, options: RequestInit = {}) {
     let message = `API Error: ${res.statusText}`;
     try {
       const body = await res.json();
-      message = body?.error?.message || body?.message || message;
+      const issuesText = Array.isArray(body?.error?.details?.issues)
+        ? body.error.details.issues.map((i: { message: string }) => i.message).join(', ')
+        : null;
+      message = issuesText || body?.error?.message || body?.message || body?.error || message;
     } catch {
-      // Some proxies return a non-JSON error page. The status text is still useful.
+      // Non-JSON response
     }
     throw new Error(message);
   }
   if (res.status === 204) return undefined;
   return res.json();
+}
+
+function parseErrorResponse(body: any, fallback: string): string {
+  if (!body) return fallback;
+  const issuesText = Array.isArray(body?.error?.details?.issues)
+    ? body.error.details.issues.map((i: { message: string }) => i.message).join(', ')
+    : null;
+  return issuesText || body?.error?.message || body?.message || (typeof body?.error === 'string' ? body.error : null) || fallback;
 }
 
 export const api = {
@@ -47,9 +64,17 @@ export const api = {
       const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }), credentials: 'include',
+        body: JSON.stringify({ email, password }),
+        credentials: 'include',
       });
-      if (!res.ok) throw new Error('Login failed');
+      if (!res.ok) {
+        let msg = 'Login failed';
+        try {
+          const body = await res.json();
+          msg = parseErrorResponse(body, 'Invalid email or password');
+        } catch {}
+        throw new Error(msg);
+      }
       const data = await res.json();
       localStorage.setItem('token', data.accessToken);
       return data;
@@ -58,9 +83,17 @@ export const api = {
       const res = await fetch(`${API_BASE}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }), credentials: 'include',
+        body: JSON.stringify({ email, password }),
+        credentials: 'include',
       });
-      if (!res.ok) throw new Error('Registration failed');
+      if (!res.ok) {
+        let msg = 'Registration failed';
+        try {
+          const body = await res.json();
+          msg = parseErrorResponse(body, 'Registration failed');
+        } catch {}
+        throw new Error(msg);
+      }
       const data = await res.json();
       localStorage.setItem('token', data.accessToken);
       return data;
