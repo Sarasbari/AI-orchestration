@@ -29,7 +29,9 @@ COPY --from=builder /app/api/package.json ./api/package.json
 COPY --from=builder /app/api/dist ./api/dist
 COPY --from=builder /app/api/src/models/schema.sql ./api/dist/models/schema.sql
 RUN chown -R node:node /app
-USER node
+# Kubernetes restricted security policies can verify a numeric UID but not the
+# image's named `node` user. Node's standard non-root user is UID 1000.
+USER 1000
 
 EXPOSE 3000
 

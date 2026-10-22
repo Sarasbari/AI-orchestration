@@ -28,7 +28,9 @@ COPY --from=builder /app/shared/dist ./shared/dist
 COPY --from=builder /app/worker/package.json ./worker/package.json
 COPY --from=builder /app/worker/dist ./worker/dist
 RUN npm prune --omit=dev && chown -R node:node /app
-USER node
+# See api/Dockerfile: retain the non-root user while making the UID explicit
+# for Kubernetes admission/runtime checks.
+USER 1000
 
 # SIGTERM-compatible — no npm, direct node
 CMD ["node", "worker/dist/index.js"]
